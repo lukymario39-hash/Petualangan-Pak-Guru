@@ -140,6 +140,24 @@ export default function App() {
       } else if (data.type === 'SYNC_ROOM' && data.room) {
         setMultiplayerRoom(data.room);
         localStorage.setItem(`petualangan_room_${data.room.roomCode}`, JSON.stringify(data.room));
+      } else if (data.type === 'SYNC_PLAYER' && data.player) {
+        setMultiplayerRoom((prev) => {
+          const exists = prev.players.some((p) => p.name === data.player.name);
+          const newPlayers = exists
+            ? prev.players.map((p) => (p.name === data.player.name ? { ...p, ...data.player } : p))
+            : [...prev.players, data.player];
+          const updated = { ...prev, players: newPlayers };
+          localStorage.setItem(`petualangan_room_${prev.roomCode}`, JSON.stringify(updated));
+          return updated;
+        });
+      } else if (data.type === 'CHAT_MESSAGE' && data.chatMsg) {
+        setMultiplayerRoom((prev) => {
+          const existingMsgs = prev.chatMessages || [];
+          const updatedMsgs = [...existingMsgs, data.chatMsg].slice(-50);
+          const updated = { ...prev, chatMessages: updatedMsgs };
+          localStorage.setItem(`petualangan_room_${prev.roomCode}`, JSON.stringify(updated));
+          return updated;
+        });
       } else if (data.type === 'JOIN_ROOM' && data.player) {
         setMultiplayerRoom((prev) => {
           const exists = prev.players.some((p) => p.name === data.player.name);
@@ -199,20 +217,22 @@ export default function App() {
 
   // Sync current student into room player list whenever student details change
   useEffect(() => {
+    const myPlayerObj = {
+      id: `p_std_${student.id || student.name}`,
+      name: student.name,
+      classGrade: student.classGrade || 'Kelas 8A',
+      avatar: student.avatar,
+      level: student.level,
+      score: student.currentExp,
+      gold: student.gold,
+      locationId: student.currentLocationId,
+      status: multiplayerRoom.isGameStarted ? ('Sedang Berpetualang 🎮' as const) : ('Siap Bermain 🟢' as const),
+      isHost: isMultiplayerAdmin,
+      joinedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    };
+
     setMultiplayerRoom((prev) => {
       const hasMe = prev.players.some((p) => p.name === student.name);
-      const myPlayerObj = {
-        id: `p_std_${student.id || student.name}`,
-        name: student.name,
-        classGrade: student.classGrade || 'Kelas 8A',
-        avatar: student.avatar,
-        level: student.level,
-        score: student.currentExp,
-        gold: student.gold,
-        status: prev.isGameStarted ? ('Sedang Berpetualang 🎮' as const) : ('Siap Bermain 🟢' as const),
-        isHost: isMultiplayerAdmin,
-        joinedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-      };
 
       let newPlayers;
       if (!hasMe) {
@@ -227,6 +247,7 @@ export default function App() {
                 level: student.level,
                 score: student.currentExp,
                 gold: student.gold,
+                locationId: student.currentLocationId,
                 isHost: isMultiplayerAdmin,
               }
             : p
@@ -237,7 +258,38 @@ export default function App() {
       localStorage.setItem(`petualangan_room_${prev.roomCode}`, JSON.stringify(updatedRoom));
       return updatedRoom;
     });
-  }, [student.name, student.avatar, student.level, student.currentExp, student.gold, student.classGrade, isMultiplayerAdmin]);
+
+    // Broadcast updated student stats to all connected room members
+    broadcastMultiplayerEvent({
+      type: 'SYNC_PLAYER',
+      roomCode: multiplayerRoom.roomCode,
+      player: myPlayerObj,
+    });
+  }, [student.name, student.avatar, student.level, student.currentExp, student.gold, student.classGrade, student.currentLocationId, isMultiplayerAdmin]);
+
+  const handleSendChatMessage = (text: string) => {
+    if (!text.trim()) return;
+    const newMsg = {
+      id: `chat_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      sender: student.name,
+      avatar: student.avatar,
+      text,
+      time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    setMultiplayerRoom((prev) => {
+      const existing = prev.chatMessages || [];
+      const updated = { ...prev, chatMessages: [...existing, newMsg].slice(-50) };
+      localStorage.setItem(`petualangan_room_${prev.roomCode}`, JSON.stringify(updated));
+      return updated;
+    });
+
+    broadcastMultiplayerEvent({
+      type: 'CHAT_MESSAGE',
+      roomCode: multiplayerRoom.roomCode,
+      chatMsg: newMsg,
+    });
+  };
 
   const handleCreateMultiplayerRoom = (code: string, name: string) => {
     const myPlayer = {
@@ -497,6 +549,10 @@ export default function App() {
     historyArr.unshift(submissionPayload);
     localStorage.setItem('pakguruai_progress_history', JSON.stringify(historyArr.slice(0, 50)));
 
+    if (playMode === 'multiplayer') {
+      handleSendChatMessage(`🎉 ${student.name} menyelesaikan Kuis ${loc?.name || 'Level'}! Skor: ${scorePct}% (+${expEarned} EXP, +${goldEarned} Gold)`);
+    }
+
     await submitScoreToDatabase(dbConfig, submissionPayload);
   };
 
@@ -568,6 +624,7 @@ export default function App() {
             }}
             onUpdateMultiplayerRoom={(updatedRoom) => setMultiplayerRoom(updatedRoom)}
             onStartMultiplayerGame={handleStartMultiplayerGame}
+            onSendChatMessage={handleSendChatMessage}
             onOpenJoinMultiplayerModal={() => setIsJoinMultiplayerModalOpen(true)}
             onToggleMultiplayerAdmin={() => setIsMultiplayerAdmin((prev) => !prev)}
             onSelectLocation={handleSelectLocation}

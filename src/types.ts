@@ -12,6 +12,16 @@ export interface MultiplayerPlayer {
   status: 'Menunggu Start ⏳' | 'Siap Bermain 🟢' | 'Sedang Berpetualang 🎮' | 'Selesai Kuis 🏆';
   isHost: boolean;
   joinedAt: string;
+  locationId?: string;
+  lastActivity?: string;
+}
+
+export interface MultiplayerChatMessage {
+  id: string;
+  sender: string;
+  avatar: string;
+  text: string;
+  time: string;
 }
 
 export interface MultiplayerRoom {
@@ -21,6 +31,7 @@ export interface MultiplayerRoom {
   isGameStarted: boolean;
   players: MultiplayerPlayer[];
   createdAt: string;
+  chatMessages?: MultiplayerChatMessage[];
 }
 
 export interface LocationLevel {

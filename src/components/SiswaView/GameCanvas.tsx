@@ -18,6 +18,7 @@ interface GameCanvasProps {
   onChangePlayMode: (mode: PlayMode) => void;
   onUpdateMultiplayerRoom: (updatedRoom: MultiplayerRoom) => void;
   onStartMultiplayerGame: () => void;
+  onSendChatMessage?: (text: string) => void;
   onOpenJoinMultiplayerModal: () => void;
   onToggleMultiplayerAdmin: () => void;
   onSelectLocation: (loc: LocationLevel) => void;
@@ -40,6 +41,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onChangePlayMode,
   onUpdateMultiplayerRoom,
   onStartMultiplayerGame,
+  onSendChatMessage,
   onOpenJoinMultiplayerModal,
   onToggleMultiplayerAdmin,
   onSelectLocation,
@@ -51,11 +53,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onOpenTeacherAuth,
   onOpenTour,
 }) => {
+  const [chatInputText, setChatInputText] = useState('');
+  const [showMpLeaderboard, setShowMpLeaderboard] = useState(true);
+
   // Sort locations by level number 1 to 6
   const sortedLocations = [...locations].sort((a, b) => a.levelNumber - b.levelNumber);
 
   // Find current location details
   const currentLoc = locations.find((l) => l.id === student.currentLocationId) || locations[0];
+
+  const handleSendChat = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!chatInputText.trim() || !onSendChatMessage) return;
+    onSendChatMessage(chatInputText.trim());
+    setChatInputText('');
+  };
 
   return (
     <div className="w-full max-w-[1750px] mx-auto px-2 sm:px-6 py-3 font-pixelify select-none">
@@ -252,6 +264,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               onStartGame={onStartMultiplayerGame}
               onLeaveRoom={() => onChangePlayMode('solo')}
               onToggleAdmin={onToggleMultiplayerAdmin}
+              onSendChatMessage={onSendChatMessage}
             />
           </div>
         )}
@@ -517,6 +530,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   ? 'animate-pixel-float'
                   : '';
 
+                const playersHere = playMode === 'multiplayer'
+                  ? multiplayerRoom.players.filter((p) => p.locationId === loc.id || (!p.locationId && loc.id === sortedLocations[0]?.id))
+                  : [];
+
                 return (
                   <div
                     key={loc.id}
@@ -527,6 +544,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                     }}
                     className={`absolute -translate-x-1/2 -translate-y-1/2 group z-20 ${animStyle}`}
                   >
+                    {/* Real-Time Multiplayer Players Floating Badge */}
+                    {playersHere.length > 0 && (
+                      <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-slate-950/95 border-2 border-amber-400 px-2 py-0.5 rounded-full text-[10px] shadow-2xl font-bold animate-pulse z-30 pointer-events-none">
+                        {playersHere.slice(0, 3).map((p) => (
+                          <span key={p.id} title={`${p.name} (Lv.${p.level})`}>{p.avatar}</span>
+                        ))}
+                        {playersHere.length > 3 && <span className="text-amber-300 font-mono">+{playersHere.length - 3}</span>}
+                      </div>
+                    )}
+
                     {/* Floor Shadow Pulse */}
                     <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-8 h-2 bg-black/60 rounded-full blur-[1px] pointer-events-none animate-shadow-pulse" />
 
@@ -620,6 +647,130 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               </div>
 
             </div>
+
+            {/* REAL-TIME MULTIPLAYER HUD OVERLAY (Rankings & Live Room Chat) */}
+            {playMode === 'multiplayer' && (
+              <div className="relative z-10 my-3 grid grid-cols-1 md:grid-cols-12 gap-3">
+                {/* Live Leaderboard Widget (5 Cols) */}
+                <div className="md:col-span-5 bg-slate-950/95 border-2 border-amber-500/90 p-3 rounded-2xl shadow-2xl flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between border-b border-amber-800 pb-1.5 mb-2">
+                      <span className="text-xs font-extrabold text-amber-300 font-silkscreen uppercase flex items-center gap-1.5">
+                        <Award className="w-4 h-4 text-amber-400 animate-pulse" />
+                        <span>KLASEMEN REAL-TIME ({multiplayerRoom.players.length} SISWA)</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-700 animate-pulse">
+                        LIVE 🟢
+                      </span>
+                    </div>
+
+                    {/* Sorted Players List */}
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                      {[...multiplayerRoom.players]
+                        .sort((a, b) => b.score - a.score || b.level - a.level)
+                        .map((p, rankIdx) => {
+                          const isMe = p.name === student.name;
+                          const rankBadge =
+                            rankIdx === 0 ? '🥇' : rankIdx === 1 ? '🥈' : rankIdx === 2 ? '🥉' : `#${rankIdx + 1}`;
+
+                          return (
+                            <div
+                              key={p.id}
+                              className={`p-1.5 rounded-xl border flex items-center justify-between text-xs transition ${
+                                isMe
+                                  ? 'bg-amber-950/90 border-amber-400 font-bold text-amber-200'
+                                  : 'bg-slate-900/90 border-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-sm font-bold w-5 text-center shrink-0">{rankBadge}</span>
+                                <span className="text-base shrink-0">{p.avatar}</span>
+                                <span className="truncate max-w-[100px] sm:max-w-[130px] font-mono">{p.name}</span>
+                              </div>
+                              <div className="flex items-center gap-2 font-mono text-[10px]">
+                                <span className="bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700 text-slate-300">
+                                  Lv.{p.level}
+                                </span>
+                                <span className="text-amber-400 font-bold">{p.score} EXP</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Chat & Emote Box Widget (7 Cols) */}
+                <div className="md:col-span-7 bg-slate-950/95 border-2 border-indigo-500/90 p-3 rounded-2xl shadow-2xl flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between border-b border-indigo-800 pb-1.5 mb-2">
+                      <span className="text-xs font-extrabold text-indigo-300 font-silkscreen uppercase flex items-center gap-1.5">
+                        <MessageSquare className="w-4 h-4 text-indigo-400 animate-bounce" />
+                        <span>CHAT & DUKUNGAN REAL-TIME ROOM</span>
+                      </span>
+                      <span className="text-[10px] text-indigo-300 font-mono">Room: {multiplayerRoom.roomCode}</span>
+                    </div>
+
+                    {/* Chat Messages Feed */}
+                    <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1 mb-2">
+                      {(!multiplayerRoom.chatMessages || multiplayerRoom.chatMessages.length === 0) ? (
+                        <p className="text-xs text-slate-500 italic py-2 text-center">
+                          Belum ada pesan. Kirim emot/pesan untuk menyemangati teman sekelas! 🚀
+                        </p>
+                      ) : (
+                        multiplayerRoom.chatMessages.slice(-15).map((msg) => (
+                          <div key={msg.id} className="text-xs bg-slate-900/80 p-1.5 rounded-lg border border-slate-800 flex items-start gap-2">
+                            <span className="text-sm shrink-0">{msg.avatar}</span>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between text-[10px] text-indigo-300 font-mono">
+                                <span className="font-bold">{msg.sender}</span>
+                                <span className="text-slate-500">{msg.time}</span>
+                              </div>
+                              <p className="text-slate-200 text-xs font-sans break-words">{msg.text}</p>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Chat Input & Quick Emote Hotbar */}
+                  <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {['🔥 Semangat!', '🎉 Mantap!', '⭐ Keren!', '⚡ Gass Level 6!', '💪 Siap Bos!'].map((emote) => (
+                        <button
+                          key={emote}
+                          type="button"
+                          onClick={() => {
+                            soundFx.playClick();
+                            if (onSendChatMessage) onSendChatMessage(emote);
+                          }}
+                          className="px-2 py-0.5 bg-indigo-950 hover:bg-indigo-900 border border-indigo-600/80 text-indigo-200 text-[10px] rounded-lg font-mono transition cursor-pointer"
+                        >
+                          {emote}
+                        </button>
+                      ))}
+                    </div>
+
+                    <form onSubmit={handleSendChat} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={chatInputText}
+                        onChange={(e) => setChatInputText(e.target.value)}
+                        placeholder="Ketik pesan real-time ke teman..."
+                        className="flex-1 bg-slate-900 border border-indigo-700/80 rounded-xl px-3 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 font-sans"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1 bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-400 hover:to-indigo-500 text-slate-950 font-bold text-xs rounded-xl transition cursor-pointer shadow font-mono"
+                      >
+                        Kirim 🚀
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* AI Buddy Chat Box Footer Overlay */}
             <div className="relative z-10 mt-auto pt-4">

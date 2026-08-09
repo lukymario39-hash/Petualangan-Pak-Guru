@@ -28,6 +28,7 @@ interface MultiplayerLobbyProps {
   onStartGame: () => void;
   onLeaveRoom: () => void;
   onToggleAdmin: () => void;
+  onSendChatMessage?: (text: string) => void;
 }
 
 export const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
@@ -38,8 +39,10 @@ export const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   onStartGame,
   onLeaveRoom,
   onToggleAdmin,
+  onSendChatMessage,
 }) => {
   const [copiedCode, setCopiedCode] = useState(false);
+  const [lobbyChatText, setLobbyChatText] = useState('');
 
   const handleCopyCode = () => {
     soundFx.playClick();
@@ -297,6 +300,35 @@ export const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
           })}
         </div>
       </div>
+
+      {/* Quick Lobby Chat Input */}
+      {onSendChatMessage && (
+        <div className="pt-2 border-t border-slate-800">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!lobbyChatText.trim()) return;
+              onSendChatMessage(lobbyChatText.trim());
+              setLobbyChatText('');
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={lobbyChatText}
+              onChange={(e) => setLobbyChatText(e.target.value)}
+              placeholder="Sapa teman-teman di lobby room..."
+              className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 font-sans"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition cursor-pointer font-mono"
+            >
+              Kirim Chat 💬
+            </button>
+          </form>
+        </div>
+      )}
 
     </div>
   );
